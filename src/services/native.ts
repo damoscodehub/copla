@@ -3,13 +3,14 @@ import { open,save } from '@tauri-apps/plugin-dialog';
 import { sessionSchema,type Session } from '../domain/session';
 export const desktop=isTauri();console.log('native.desktop=',desktop);
 export type Asset={url:string;thumbnail:string;missing?:boolean;changed?:boolean};
-export type Probe={path:string;name:string;width:number;height:number;size:number;modified:string;thumbnail:string;metadata:Record<string,unknown>};
+export type Probe={path:string;name:string;kind:'image'|'video';width:number;height:number;duration:number;size:number;modified:string;thumbnail:string;metadata:Record<string,unknown>};
 export type Preferences={theme:'dark'|'light';recent:string[];tags:string[];background?:'neutral'|'checker';accent?:string};
 export type Recovery={document:Session;path:string|null;revision:string|null};
-export async function chooseImages(){if(!desktop)return [];const result=await open({multiple:true,filters:[{name:'Images',extensions:['png','jpg','jpeg','webp']}]});return Array.isArray(result)?result:result?[result]:[];}
+export async function chooseMedia(){if(!desktop)return [];const result=await open({multiple:true,filters:[{name:'Images',extensions:['png','jpg','jpeg','webp']},{name:'Videos',extensions:['mp4','m4v','mov','webm','ogv','ogg','avi','mkv','wmv','flv','3gp','3g2','mts','m2ts','ts']}]});return Array.isArray(result)?result:result?[result]:[];}
+export async function chooseImages(){if(!desktop)return [];return chooseMedia();}
 export async function chooseSession(){return desktop?await open({multiple:false,filters:[{name:'Copla sessions',extensions:['copla','coplapack']}]}):null;}
 export async function chooseSave(extension='copla',name='Untitled session'){return desktop?await save({defaultPath:`${name}.${extension}`,filters:[{name:'Copla',extensions:[extension]}]}):null;}
-export async function inspect(path:string):Promise<Probe>{return invoke('inspect_image',{path});}
+export async function inspect(path:string):Promise<Probe>{return invoke('inspect_media',{path});}
 export const sourceUrl=(path:string)=>desktop?convertFileSrc(path):path;
 export async function loadSession(path:string){const result=await invoke<{document:unknown;revision:string;path:string}>('open_session',{path});return {...result,document:sessionSchema.parse(result.document)};}
 export async function saveSession(path:string,document:Session,revision:string|null){return invoke<string>('save_session',{path,document,revision});}

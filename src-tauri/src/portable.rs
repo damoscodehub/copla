@@ -17,6 +17,12 @@ fn copy_entry_bounded<R: Read, W: Write>(reader: &mut R, output: &mut W, entry_l
         output.write_all(&buffer[..count]).map_err(|e| e.to_string())?; copied += count as u64; *total += count as u64;
     }
 }
+fn is_image_extension(ext:&str)->bool {
+    matches!(ext, "png" | "jpg" | "jpeg" | "webp")
+}
+fn is_video_extension(ext:&str)->bool {
+    matches!(ext, "mp4" | "m4v" | "mov" | "webm" | "ogv" | "ogg" | "avi" | "mkv" | "wmv" | "flv" | "3gp" | "3g2" | "mts" | "m2ts" | "ts")
+}
 pub fn export(path:&Path,mut document:Value)->Result<()> {
     storage::validate(&document)?;
     if path.exists(){return Err("Export destination already exists; choose a new filename".into())}
@@ -27,8 +33,8 @@ pub fn export(path:&Path,mut document:Value)->Result<()> {
         for (index,image) in document["images"].as_array_mut().unwrap().iter_mut().enumerate() {
             let source=PathBuf::from(image["source"]["path"].as_str().unwrap());
             let extension=source.extension().and_then(|v|v.to_str()).unwrap_or("").to_lowercase();
-            if !["png","jpg","jpeg","webp"].contains(&extension.as_str()){return Err("Unsupported asset extension".into())}
-            let bytes=storage::read_bounded(&source,MAX_ASSET)?;total+=bytes.len() as u64;if total>MAX_TOTAL{return Err("Portable session exceeds 8 GB".into())}
+            if !is_image_extension(&extension)&&!is_video_extension(&extension){return Err("Unsupported asset extension".into())}
+            let bytes=storage::read_bounded(&source,MAX_ASSET)?;total+=bytes.len() as u64;if total>MAX_TOTAL{return Err("Package exceeds 8 GB".into())}
             let name=format!("assets/{index:06}.{extension}");
             archive.start_file(&name,options).map_err(|e|e.to_string())?;archive.write_all(&bytes).map_err(|e|e.to_string())?;
             manifest.push(json!({"path":name,"sha256":storage::fingerprint(&bytes),"size":bytes.len()}));

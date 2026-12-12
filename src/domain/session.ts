@@ -4,6 +4,7 @@ import { initialViewport } from '../viewport/geometry';
 export const viewportSchema = z.object({ x:z.number().finite(), y:z.number().finite(), zoom:z.number().min(.1).max(32), fit:z.enum(['fit','fill']) });
 export const imageSchema = z.object({
   id:z.string(), name:z.string(), rating:z.number().int().min(1).max(10).nullable(), tags:z.array(z.string()), notes:z.string(),
+  kind:z.enum(['image','video']).default('image'), duration:z.number().finite().nonnegative().default(0),
   source:z.object({path:z.string(),absolutePath:z.string().optional(),size:z.number(),modified:z.string()}),
   width:z.number().positive(),height:z.number().positive(), metadata:z.record(z.string(),z.unknown()).default({}),
 });
@@ -19,6 +20,8 @@ export const sessionSchema = z.object({
 });
 export type Session=z.infer<typeof sessionSchema>;
 export type ImageRecord=z.infer<typeof imageSchema>;
+export const videoExtensions=new Set(['mp4','m4v','mov','webm','ogv','ogg','avi','mkv','wmv','flv','3gp','3g2','mts','m2ts','ts']);
+export function mediaKindFromName(name:string):'image'|'video'{const extension=name.split('.').at(-1)?.toLowerCase()||'';return videoExtensions.has(extension)?'video':'image';}
 export type FileEffect={id:string;before:string;after:string;fingerprint:string};
 export type Entry={label:string;before:Session;after:Session;effect?:FileEffect;group?:string;time:number;started:number;accent?:{before:string;after:string}};
 export type History={past:Entry[];future:Entry[]};

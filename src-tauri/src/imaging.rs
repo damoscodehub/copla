@@ -51,24 +51,32 @@ fn metadata(path:&Path)->Value {
     }
     Value::Object(values)
 }
+fn is_video_extension(ext:&str)->bool {
+    matches!(ext, "mp4" | "m4v" | "mov" | "webm" | "ogv" | "ogg" | "avi" | "mkv" | "wmv" | "flv" | "3gp" | "3g2" | "mts" | "m2ts" | "ts")
+}
 fn probe(app:&tauri::AppHandle,path:&str)->Result<Value> {
     let path=Path::new(path).canonicalize().map_err(|e|e.to_string())?;
     let stat=fs::metadata(&path).map_err(|e|e.to_string())?;
-    if stat.len()>MAX_IMAGE_BYTES{return Err("Image exceeds 256 MB".into())}
-    let mut reader=ImageReader::open(&path).map_err(|e|e.to_string())?.with_guessed_format().map_err(|e|e.to_string())?;
-    if !matches!(reader.format(),Some(ImageFormat::Png|ImageFormat::Jpeg|ImageFormat::WebP)){return Err("Supported formats are PNG, JPEG, and WebP".into())}
-    let mut limits=image::Limits::default();limits.max_image_width=Some(32768);limits.max_image_height=Some(32768);limits.max_alloc=Some(512*1024*1024);reader.limits(limits);
-    let mut decoder=reader.into_decoder().map_err(|e|e.to_string())?;
-    let orientation=decoder.orientation().map_err(|e|e.to_string())?;
-    let mut decoded=image::DynamicImage::from_decoder(decoder).map_err(|e|e.to_string())?;
-    decoded.apply_orientation(orientation);
-    let (width,height)=(decoded.width(),decoded.height());
-    let mut buffer=Cursor::new(Vec::new());decoded.thumbnail(320,240).write_to(&mut buffer,ImageFormat::Png).map_err(|e|e.to_string())?;
-    app.asset_protocol_scope().allow_file(&path).map_err(|e|e.to_string())?;
-    Ok(json!({"path":path.to_string_lossy(),"name":path.file_name().unwrap_or_default().to_string_lossy(),"width":width,"height":height,"size":stat.len(),"modified":stat.modified().ok().and_then(|t|t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d|d.as_millis().to_string()).unwrap_or_default(),"thumbnail":format!("data:image/png;base64,{}",base64::engine::general_purpose::STANDARD.encode(buffer.into_inner())),"metadata":metadata(&path)}))
+    if stat.len()>MAX_IMAGE_BYTES{return Err("File exceeds 256 MB".into())}
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    if is_video_extension(&ext) {
+        Ok(json!({"path":path.to_string_lossy(),"name":path.file_name().unwrap_or_default().to_string_lossy(),"kind":"video","width":0,"height":0,"duration":0,"size":stat.len(),"modified":stat.modified().ok().and_then(|t|t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d|d.as_millis().to_string()).unwrap_or_default(),"thumbnail":"","metadata":{}}))
+    } else {
+        let mut reader=ImageReader::open(&path).map_err(|e|e.to_string())?.with_guessed_format().map_err(|e|e.to_string())?;
+        if !matches!(reader.format(),Some(ImageFormat::Png|ImageFormat::Jpeg|ImageFormat::WebP)){return Err("Supported formats are PNG, JPEG, and WebP".into())}
+        let mut limits=image::Limits::default();limits.max_image_width=Some(32768);limits.max_image_height=Some(32768);limits.max_alloc=Some(512*1024*1024);reader.limits(limits);
+        let mut decoder=reader.into_decoder().map_err(|e|e.to_string())?;
+        let orientation=decoder.orientation().map_err(|e|e.to_string())?;
+        let mut decoded=image::DynamicImage::from_decoder(decoder).map_err(|e|e.to_string())?;
+        decoded.apply_orientation(orientation);
+        let (width,height)=(decoded.width(),decoded.height());
+        let mut buffer=Cursor::new(Vec::new());decoded.thumbnail(320,240).write_to(&mut buffer,ImageFormat::Png).map_err(|e|e.to_string())?;
+        app.asset_protocol_scope().allow_file(&path).map_err(|e|e.to_string())?;
+        Ok(json!({"path":path.to_string_lossy(),"name":path.file_name().unwrap_or_default().to_string_lossy(),"width":width,"height":height,"size":stat.len(),"modified":stat.modified().ok().and_then(|t|t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d|d.as_millis().to_string()).unwrap_or_default(),"thumbnail":format!("data:image/png;base64,{}",base64::engine::general_purpose::STANDARD.encode(buffer.into_inner())),"metadata":metadata(&path)}))
+    }
 }
 #[tauri::command]
-pub async fn inspect_image(app:tauri::AppHandle,path:String)->Result<Value> {
+pub async fn inspect_media(app:tauri::AppHandle,path:String)->Result<Value> {
     tauri::async_runtime::spawn_blocking(move||probe(&app,&path)).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
@@ -112,7 +120,7 @@ pub async fn scan_folder(folder: String, name: String) -> Result<Value> {
                     continue;
                 }
                 let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-                if !["png", "jpg", "jpeg", "webp"].contains(&ext.as_str()) { continue; }
+                if !["png", "jpg", "jpeg", "webp"].contains(&ext.as_str()) && !["mp4", "m4v", "mov", "webm", "ogv", "ogg", "avi", "mkv", "wmv", "flv", "3gp", "3g2", "mts", "m2ts", "ts"].contains(&ext.as_str()) { continue; }
                 let fname = path.file_name().unwrap_or_default().to_string_lossy().to_string();
                 let stat = match fs::metadata(&path) { Ok(s) => s, Err(_) => continue };
                 let item = json!({"path": path.to_string_lossy(), "name": fname, "size": stat.len(), "modified": stat.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis().to_string()).unwrap_or_default()});
